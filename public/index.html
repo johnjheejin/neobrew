@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>THE NEO BREW · 카츠야 테츠 2026 다투(多投) 레시피</title>
+<style>
+  :root{
+    --bg:#0e0d0b;
+    --panel:#171512;
+    --panel-2:#201d18;
+    --text:#f5efe4;
+    --muted:#a89e8c;
+    --accent:#d4a24a;
+    --accent-2:#e8c47a;
+    --danger:#ef6a5a;
+    --ok:#7fd08a;
+    --line:rgba(255,255,255,.08);
+    --shadow:0 20px 60px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  body{min-height:100vh;background:
+    radial-gradient(1200px 600px at 20% -10%, rgba(212,162,74,.12), transparent 60%),
+    radial-gradient(900px 500px at 100% 10%, rgba(212,162,74,.06), transparent 60%),
+    var(--bg);
+    padding-bottom:120px; /* space for sticky bar */
+  }
+  header{padding:24px 20px 8px;text-align:center;}
+  .brand{font-size:12px;letter-spacing:.4em;color:var(--accent);font-weight:600;text-transform:uppercase;}
+  h1{margin:8px 0 4px;font-size:clamp(24px,4.5vw,38px);letter-spacing:.02em;}
+  h1 span{color:var(--accent-2)}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:6px;}
+  .credit{color:var(--muted);font-size:12px;}
+  .credit a{color:var(--accent);text-decoration:none}
+  main{max-width:920px;margin:0 auto;padding:12px 16px 20px;}
+  .grid{display:grid;grid-template-columns:1fr;gap:14px;}
+  @media(min-width:820px){.grid{grid-template-columns:1fr 1fr;}}
+  .card{background:linear-gradient(180deg,var(--panel),#141210);border:1px solid var(--line);
+    border-radius:20px;padding:18px;box-shadow:var(--shadow);}
+  .card h2{margin:0 0 12px;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);}
+  .params{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:13px;}
+  .params .k{color:var(--muted)}
+  .params .v{color:var(--text);font-weight:600;text-align:right}
+
+  /* Input Setup */
+  .setup{display:flex;flex-direction:column;gap:12px}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  label{font-size:13px;color:var(--muted);letter-spacing:.05em}
+  input[type=number]{
+    background:#0b0a08;color:var(--text);border:1px solid var(--line);
+    border-radius:12px;padding:10px 14px;font-size:18px;width:110px;
+    font-weight:700;text-align:center;
+  }
+  input[type=number]:focus{outline:none;border-color:var(--accent)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{background:#0b0a08;border:1px solid var(--line);color:var(--text);
+    padding:8px 12px;border-radius:999px;font-size:12px;cursor:pointer;transition:.15s;}
+  .chip:hover{border-color:var(--accent)}
+  .chip.active{background:var(--accent);color:#1a1408;border-color:var(--accent);font-weight:700}
+  .summary{background:#0b0a08;border:1px dashed var(--line);border-radius:14px;padding:12px;font-size:13px;color:var(--muted)}
+  .summary b{color:var(--text)}
+
+  /* ============== HERO SCALE READOUT ============== */
+  .brew{grid-column:1/-1}
+
+  .scale-hero{
+    background:linear-gradient(135deg,#1a1712,#0f0d0a);
+    border:1px solid rgba(212,162,74,.35);
+    border-radius:22px;
+    padding:24px 20px;
+    text-align:center;
+    position:relative;
+    overflow:hidden;
+    margin-bottom:14px;
+  }
+  .scale-hero::before{
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(600px 200px at 50% 0%, rgba(212,162,74,.18), transparent 70%);
+    pointer-events:none;
+  }
+  .scale-label{
+    font-size:11px;letter-spacing:.4em;color:var(--accent);
+    text-transform:uppercase;font-weight:700;margin-bottom:4px;
+    position:relative;
+  }
+  .scale-value{
+    font-family:"SF Mono","Menlo","Consolas",monospace;
+    font-size:clamp(72px,16vw,140px);
+    font-weight:800;
+    line-height:1;
+    color:var(--accent-2);
+    letter-spacing:-.02em;
+    position:relative;
+    text-shadow:0 4px 30px rgba(212,162,74,.25);
+    transition:color .2s, transform .2s;
+  }
+  .scale-value.pouring{
+    color:#fff;
+    animation:pourFlash .6s ease-out;
+  }
+  @keyframes pourFlash{
+    0%{transform:scale(1);color:#fff;text-shadow:0 4px 40px rgba(255,255,255,.6)}
+    100%{transform:scale(1);color:var(--accent-2);text-shadow:0 4px 30px rgba(212,162,74,.25)}
+  }
+  .scale-value .unit{
+    font-size:.28em;color:var(--muted);font-weight:600;margin-left:8px;letter-spacing:.1em;
+  }
+  .scale-target{
+    font-family:"SF Mono","Menlo",monospace;font-size:14px;
+    color:var(--muted);margin-top:4px;position:relative;
+  }
+  .scale-target b{color:var(--text)}
+
+  .scale-meta{
+    display:flex;justify-content:space-between;align-items:center;
+    gap:14px;margin-top:16px;position:relative;flex-wrap:wrap;
+  }
+  .clock{
+    font-family:"SF Mono","Menlo",monospace;
+    font-size:26px;font-weight:700;color:var(--text);
+  }
+  .clock .label{font-size:10px;letter-spacing:.3em;color:var(--muted);display:block;margin-bottom:2px;text-transform:uppercase}
+  .next-pill{
+    background:#0b0a08;border:1px solid var(--line);
+    border-radius:999px;padding:8px 14px;font-size:13px;color:var(--muted);
+    font-family:"SF Mono",monospace;
+  }
+  .next-pill b{color:var(--accent-2)}
+
+  /* Step banner (under scale) */
+  .step-banner{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:14px 18px;background:rgba(212,162,74,.08);
+    border:1px solid rgba(212,162,74,.25);border-radius:14px;
+    margin-bottom:12px;flex-wrap:wrap;
+  }
+  .step-banner .idx{font-size:11px;letter-spacing:.3em;color:var(--accent);text-transform:uppercase}
+  .step-banner .action{font-size:15px;font-weight:700;margin-top:2px;color:var(--text)}
+  .step-banner .add-amt{font-family:"SF Mono",monospace;font-size:20px;color:var(--accent-2);font-weight:700}
+  .step-banner .add-amt small{font-size:12px;color:var(--muted);margin-left:4px;letter-spacing:.2em}
+
+  .progress-outer{height:8px;background:#0b0a08;border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+  .progress-inner{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));width:0%;transition:width .1s linear}
+
+  /* Pour list - now shows cumulative prominently */
+  .pours{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}
+  @media(min-width:520px){.pours{grid-template-columns:repeat(5,1fr)}}
+  .pour{background:#0b0a08;border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;
+    transition:.2s;position:relative;overflow:hidden;}
+  .pour .n{font-size:10px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase}
+  .pour .t{font-family:"SF Mono","Menlo",monospace;font-size:12px;color:var(--muted);margin-top:2px}
+  .pour .cum{font-family:"SF Mono","Menlo",monospace;font-size:22px;font-weight:800;margin-top:4px;color:var(--text)}
+  .pour .cum small{font-size:10px;color:var(--muted);font-weight:400;letter-spacing:.15em;margin-left:2px}
+  .pour .add{font-size:11px;color:var(--muted);margin-top:2px}
+  .pour.done{background:rgba(127,208,138,.08);border-color:rgba(127,208,138,.35)}
+  .pour.done .cum{color:var(--ok)}
+  .pour.active{background:rgba(212,162,74,.15);border-color:var(--accent);box-shadow:0 0 0 3px rgba(212,162,74,.15)}
+  .pour.active .cum{color:var(--accent-2)}
+  .pour.active::after{
+    content:"";position:absolute;inset:0;border-radius:12px;
+    animation:pulse 1s ease-in-out infinite;pointer-events:none;
+    box-shadow:0 0 0 0 rgba(212,162,74,.6);
+  }
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(212,162,74,.6)}
+    100%{box-shadow:0 0 0 12px rgba(212,162,74,0)}
+  }
+
+  .status{font-size:13px;color:var(--muted);text-align:center;margin-top:10px;min-height:18px}
+  .status.done{color:var(--ok);font-weight:700}
+
+  /* ============ STICKY CONTROL BAR ============ */
+  .control-bar{
+    position:fixed;
+    bottom:0;left:0;right:0;
+    background:linear-gradient(180deg, rgba(14,13,11,0.85), rgba(14,13,11,.98));
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border-top:1px solid var(--line);
+    padding:14px 16px calc(14px + env(safe-area-inset-bottom));
+    z-index:100;
+    display:flex;justify-content:center;gap:10px;
+  }
+  .control-bar .inner{
+    max-width:920px;width:100%;
+    display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;
+  }
+  button.primary{
+    background:linear-gradient(180deg,var(--accent-2),var(--accent));
+    color:#1a1408;border:none;padding:16px 32px;border-radius:14px;
+    font-size:16px;font-weight:800;letter-spacing:.05em;cursor:pointer;
+    box-shadow:0 8px 24px rgba(212,162,74,.4);
+    transition:.15s;
+    flex:1;max-width:280px;
+  }
+  button.primary:hover{transform:translateY(-1px)}
+  button.primary:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  button.primary.stop{
+    background:linear-gradient(180deg,#ff8878,var(--danger));
+    color:#fff;
+    box-shadow:0 8px 24px rgba(239,106,90,.4);
+  }
+  button.ghost{
+    background:transparent;color:var(--text);border:1px solid var(--line);
+    padding:16px 18px;border-radius:14px;font-size:14px;cursor:pointer;
+  }
+  button.ghost:hover{border-color:var(--accent)}
+
+  footer{max-width:920px;margin:0 auto;padding:0 16px 20px;color:var(--muted);font-size:12px;text-align:center}
+  footer a{color:var(--accent)}
+
+  .sound-toggle{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .sound-toggle input{width:16px;height:16px;accent-color:var(--accent)}
+
+  .warn{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">THE NEO BREW · 多投レシピ</div>
+  <h1>카츠야 테츠 <span>2026 최신 드립</span></h1>
+  <div class="sub">96℃ · 극조분쇄 · 10회 다투(多投) · 3:30 추출</div>
+  <div class="credit">원본 레시피 : <a href="https://youtu.be/k0nsShguOsU" target="_blank">Tetsu Kasuya YouTube</a></div>
+</header>
+
+<main>
+
+  <!-- ============ BREW SESSION (MOVED TO TOP) ============ -->
+  <section class="card brew">
+    <h2>추출 세션</h2>
+
+    <!-- Scale-focused hero -->
+    <div class="scale-hero">
+      <div class="scale-label">저울 눈금 · 누적 물량</div>
+      <div class="scale-value" id="scaleVal">0<span class="unit">g</span></div>
+      <div class="scale-target">목표 <b id="scaleTarget">375</b>g · 진행 <b id="scalePct">0</b>%</div>
+
+      <div class="scale-meta">
+        <div class="clock">
+          <span class="label">Elapsed</span>
+          <span id="clock">00:00</span>
+        </div>
+        <div class="next-pill">다음 푸어 : <b id="nextIn">-</b></div>
+      </div>
+    </div>
+
+    <div class="step-banner" id="stepBanner">
+      <div>
+        <div class="idx" id="stepIdx">준비 완료</div>
+        <div class="action" id="stepAction">아래 START 버튼을 눌러주세요</div>
+      </div>
+      <div class="add-amt"><span id="stepAmt">0</span><small>g 추가</small></div>
+    </div>
+
+    <div class="progress-outer"><div class="progress-inner" id="progress"></div></div>
+
+    <div class="pours" id="pours"></div>
+
+    <div class="status" id="status">아직 시작 전입니다.</div>
+  </section>
+
+  <!-- ============ SETUP ============ -->
+  <section class="grid" style="margin-top:14px">
+
+    <div class="card">
+      <h2>원두량 설정</h2>
+      <div class="setup">
+        <div class="row">
+          <label for="dose">원두</label>
+          <input id="dose" type="number" min="5" max="60" step="0.5" value="25" />
+          <span style="color:var(--muted);font-size:14px">g</span>
+        </div>
+
+        <div class="row">
+          <label>프리셋</label>
+          <div class="chips" id="presets">
+            <button class="chip" data-dose="10">10g</button>
+            <button class="chip" data-dose="15">15g</button>
+            <button class="chip" data-dose="20">20g</button>
+            <button class="chip active" data-dose="25">25g</button>
+            <button class="chip" data-dose="30">30g</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>분할</label>
+          <div class="chips" id="stepsChips">
+            <button class="chip" data-steps="8">8회</button>
+            <button class="chip active" data-steps="10">10회 (오리지널)</button>
+          </div>
+        </div>
+
+        <div class="summary" id="summary"></div>
+
+        <div class="sound-toggle">
+          <input type="checkbox" id="sound" checked />
+          <label for="sound">각 푸어마다 소리 알림 (권장)</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>레시피 파라미터</h2>
+      <div class="params">
+        <div class="k">비율</div><div class="v">1 : 15</div>
+        <div class="k">물 온도</div><div class="v">95 – 96 ℃</div>
+        <div class="k">분쇄도</div><div class="v">C40 · 40–45 클릭</div>
+        <div class="k">드리퍼</div><div class="v">HARIO NEO / V60</div>
+        <div class="k">푸어 간격</div><div class="v">30s → 15s × N</div>
+        <div class="k">총 추출 시간</div><div class="v">약 3분 30초</div>
+        <div class="k">추천 로스팅</div><div class="v">라이트 로스팅</div>
+        <div class="k">총 푸어</div><div class="v">10회</div>
+      </div>
+      <div class="warn">
+        💡 도우 위에 물이 고이지 않도록 <b>스륵 떨어뜨리는 느낌</b>으로. 후반부는 물이 늦게 내려가도 <b>정해진 시간에 그대로 부어</b>주세요.
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Tetsu Kasuya · THE NEO BREW (多投 · 2026) · 세계 챔피언 10주년 기념 레시피
+</footer>
+
+<!-- STICKY CONTROL BAR (always visible) -->
+<div class="control-bar">
+  <div class="inner">
+    <button class="ghost" id="testBtn" title="소리 테스트">🔊</button>
+    <button class="primary" id="startBtn">▶ START</button>
+    <button class="ghost" id="resetBtn" title="리셋">↺</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   Katsuya Tetsu — THE NEO BREW timer (Drift-free)
+   ========================================================================= */
+
+const $ = (s)=>document.querySelector(s);
+const $$ = (s)=>document.querySelectorAll(s);
+
+let state = {
+  dose: 25,
+  steps: 10,
+  ratio: 15,
+  firstDelay: 30,
+  gap: 15,
+  running:false,
+  startAt:0,
+  rafId:null,
+  triggered:new Set(),
+  soundOn:true,
+};
+
+function buildSchedule(){
+  const water = state.dose * state.ratio;
+  const per = water / state.steps;
+  const schedule = [];
+  for(let i=0;i<state.steps;i++){
+    let t;
+    if(i===0) t = 0;
+    else if(i===1) t = state.firstDelay;
+    else t = state.firstDelay + (i-1)*state.gap;
+    schedule.push({
+      idx:i+1,
+      time:t,
+      amount: +per.toFixed(1),
+      cumulative: +((i+1)*per).toFixed(1),
+    });
+  }
+  return {water, per, schedule};
+}
+
+function renderSummary(){
+  const {water, per, schedule} = buildSchedule();
+  const last = schedule[schedule.length-1];
+  const totalTime = last.time + 60;
+  const mm = String(Math.floor(totalTime/60)).padStart(2,"0");
+  const ss = String(totalTime%60).padStart(2,"0");
+  $("#summary").innerHTML =
+    `원두 <b>${state.dose}g</b> · 물 <b>${water.toFixed(0)}g</b> ·
+     푸어당 <b>${per.toFixed(1)}g</b> × <b>${state.steps}회</b><br>
+     마지막 푸어 <b>${fmt(last.time)}</b> · 총 시간 약 <b>${mm}:${ss}</b>`;
+  $("#scaleTarget").textContent = water.toFixed(0);
+  renderPours(schedule);
+}
+
+function fmt(sec){
+  sec = Math.max(0, Math.round(sec));
+  const m = String(Math.floor(sec/60)).padStart(2,"0");
+  const s = String(sec%60).padStart(2,"0");
+  return `${m}:${s}`;
+}
+function fmt2(ms){
+  const total = Math.max(0, ms/1000);
+  const m = String(Math.floor(total/60)).padStart(2,"0");
+  const s = String(Math.floor(total%60)).padStart(2,"0");
+  return `${m}:${s}`;
+}
+
+function renderPours(schedule){
+  const el = $("#pours");
+  el.innerHTML = "";
+  schedule.forEach(p=>{
+    const div = document.createElement("div");
+    div.className = "pour";
+    div.id = `pour-${p.idx}`;
+    div.innerHTML = `
+      <div class="n">${p.idx} · ${fmt(p.time)}</div>
+      <div class="cum">${p.cumulative.toFixed(0)}<small>g</small></div>
+      <div class="add">+${p.amount}g</div>
+    `;
+    el.appendChild(div);
+  });
+}
+
+/* ---------- Audio ---------- */
+let audioCtx = null;
+function ensureAudio(){
+  if(!audioCtx){
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  }
+  if(audioCtx.state === "suspended") audioCtx.resume();
+}
+function beep({freq=880, duration=0.18, type="sine", gain=0.25, when=0}={}){
+  if(!state.soundOn) return;
+  ensureAudio();
+  const t0 = audioCtx.currentTime + when;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0+duration);
+  osc.connect(g).connect(audioCtx.destination);
+  osc.start(t0); osc.stop(t0+duration+0.05);
+}
+function pourSound(){
+  beep({freq:700, duration:0.14, when:0.00, gain:0.28});
+  beep({freq:1050,duration:0.14, when:0.14, gain:0.28});
+  beep({freq:1500,duration:0.24, when:0.28, gain:0.30});
+}
+function countdownSound(){
+  beep({freq:520, duration:0.08, gain:0.18});
+}
+function finishSound(){
+  beep({freq:660, duration:0.15, when:0.00, gain:0.28});
+  beep({freq:880, duration:0.15, when:0.18, gain:0.28});
+  beep({freq:1320,duration:0.4,  when:0.36, gain:0.30});
+}
+
+/* ---------- Runtime ---------- */
+function start(){
+  if(state.running) return;
+  ensureAudio();
+  const {schedule} = buildSchedule();
+  state.schedule = schedule;
+  state.triggered = new Set();
+  state.running = true;
+  state.startAt = performance.now();
+
+  const btn = $("#startBtn");
+  btn.textContent = "■ STOP";
+  btn.classList.add("stop");
+
+  $("#status").textContent = "추출 중…";
+  $("#status").className = "status";
+  tick();
+}
+
+function stop(){
+  state.running=false;
+  if(state.rafId) cancelAnimationFrame(state.rafId);
+  state.rafId=null;
+  const btn = $("#startBtn");
+  btn.textContent = "▶ START";
+  btn.classList.remove("stop");
+  $("#status").textContent = "일시 정지됨. START를 다시 누르면 처음부터 시작합니다.";
+}
+
+function reset(){
+  state.running=false;
+  if(state.rafId) cancelAnimationFrame(state.rafId);
+  state.rafId=null;
+  state.triggered.clear();
+
+  const btn = $("#startBtn");
+  btn.textContent = "▶ START";
+  btn.classList.remove("stop");
+
+  $("#clock").textContent = "00:00";
+  $("#scaleVal").innerHTML = `0<span class="unit">g</span>`;
+  $("#scalePct").textContent = "0";
+  $("#progress").style.width = "0%";
+  $("#stepIdx").textContent = "준비 완료";
+  $("#stepAction").textContent = "아래 START 버튼을 눌러주세요";
+  $("#stepAmt").textContent = "0";
+  $("#nextIn").textContent = "-";
+  $("#status").textContent = "아직 시작 전입니다.";
+  $("#status").className = "status";
+  $$(".pour").forEach(p=>p.classList.remove("done","active"));
+  renderSummary();
+}
+
+let lastScaleDisplay = 0;
+function tick(){
+  if(!state.running) return;
+  const elapsedMs = performance.now() - state.startAt;
+  const elapsedSec = elapsedMs/1000;
+
+  $("#clock").textContent = fmt2(elapsedMs);
+
+  const sch = state.schedule;
+  const last = sch[sch.length-1];
+  const totalDuration = last.time + 60;
+
+  const pct = Math.min(100, (elapsedSec/totalDuration)*100);
+  $("#progress").style.width = pct.toFixed(2)+"%";
+
+  let currentIdx = -1;
+  for(let i=0;i<sch.length;i++){
+    if(elapsedSec >= sch[i].time - 0.05){
+      currentIdx = i;
+    } else break;
+  }
+
+  sch.forEach((p)=>{
+    if(elapsedSec >= p.time && !state.triggered.has(p.idx)){
+      state.triggered.add(p.idx);
+      firePour(p);
+    }
+    const dt = p.time - elapsedSec;
+    if(!state.triggered.has(p.idx)){
+      const key = `cd-${p.idx}`;
+      if(dt <= 3.0 && dt > 2.0 && !state.triggered.has(key+"3")){ state.triggered.add(key+"3"); countdownSound(); }
+      if(dt <= 2.0 && dt > 1.0 && !state.triggered.has(key+"2")){ state.triggered.add(key+"2"); countdownSound(); }
+      if(dt <= 1.0 && dt > 0.05 && !state.triggered.has(key+"1")){ state.triggered.add(key+"1"); countdownSound(); }
+    }
+  });
+
+  if(currentIdx >= 0){
+    const cur = sch[currentIdx];
+    const target = cur.cumulative;
+
+    $("#stepIdx").textContent = `POUR ${cur.idx} / ${sch.length} · ${fmt(cur.time)}`;
+    $("#stepAction").textContent = `저울이 ${target.toFixed(0)}g 이 될 때까지 부어주세요`;
+    $("#stepAmt").textContent = `+${cur.amount}`;
+    $("#scaleVal").innerHTML = `${target.toFixed(0)}<span class="unit">g</span>`;
+    $("#scalePct").textContent = ((target/(state.dose*state.ratio))*100).toFixed(0);
+
+    // Flash effect on scale value change
+    if(target !== lastScaleDisplay){
+      const el = $("#scaleVal");
+      el.classList.remove("pouring");
+      void el.offsetWidth;
+      el.classList.add("pouring");
+      lastScaleDisplay = target;
+    }
+
+    $$(".pour").forEach((el,i)=>{
+      el.classList.remove("active");
+      if(i < currentIdx) el.classList.add("done");
+      else el.classList.remove("done");
+    });
+    document.getElementById(`pour-${cur.idx}`)?.classList.add("active");
+
+    const next = sch[currentIdx+1];
+    if(next){
+      const dt = next.time - elapsedSec;
+      $("#nextIn").textContent = `${dt.toFixed(1)}s · ${next.cumulative.toFixed(0)}g`;
+    } else {
+      const remaining = totalDuration - elapsedSec;
+      if(remaining > 0){
+        $("#nextIn").textContent = `${remaining.toFixed(1)}s 후 완료`;
+      } else {
+        $("#nextIn").textContent = "완료";
+      }
+    }
+  } else {
+    const dt = sch[0].time - elapsedSec;
+    $("#nextIn").textContent = `${dt.toFixed(1)}s · POUR 1`;
+  }
+
+  if(elapsedSec >= totalDuration){
+    state.running = false;
+    const btn = $("#startBtn");
+    btn.textContent = "▶ START";
+    btn.classList.remove("stop");
+    $$(".pour").forEach(el=>el.classList.remove("active"));
+    $$(".pour").forEach(el=>el.classList.add("done"));
+    $("#status").textContent = "✅ 추출 완료! 서버를 살짝 흔들어 액체를 균일하게 만들고 시음하세요.";
+    $("#status").className = "status done";
+    $("#stepIdx").textContent = "COMPLETED";
+    $("#stepAction").textContent = "잔에 옮겨서 향과 단맛을 즐겨보세요";
+    $("#nextIn").textContent = "완료";
+    finishSound();
+    return;
+  }
+
+  state.rafId = requestAnimationFrame(tick);
+}
+
+function firePour(p){
+  document.getElementById(`pour-${p.idx}`)?.classList.add("active");
+  pourSound();
+  if(navigator.vibrate) navigator.vibrate([80,40,80,40,120]);
+}
+
+/* ---------- Controls ---------- */
+$("#dose").addEventListener("input", e=>{
+  const v = parseFloat(e.target.value);
+  if(!isNaN(v) && v>0){
+    state.dose = v;
+    $$("#presets .chip").forEach(c=>{
+      c.classList.toggle("active", parseFloat(c.dataset.dose)===v);
+    });
+    renderSummary();
+  }
+});
+
+$("#presets").addEventListener("click", e=>{
+  const btn = e.target.closest(".chip");
+  if(!btn) return;
+  $$("#presets .chip").forEach(c=>c.classList.remove("active"));
+  btn.classList.add("active");
+  state.dose = parseFloat(btn.dataset.dose);
+  $("#dose").value = state.dose;
+  renderSummary();
+});
+
+$("#stepsChips").addEventListener("click", e=>{
+  const btn = e.target.closest(".chip");
+  if(!btn) return;
+  $$("#stepsChips .chip").forEach(c=>c.classList.remove("active"));
+  btn.classList.add("active");
+  state.steps = parseInt(btn.dataset.steps,10);
+  renderSummary();
+});
+
+$("#sound").addEventListener("change", e=>{
+  state.soundOn = e.target.checked;
+});
+
+$("#startBtn").addEventListener("click", ()=>{
+  if(state.running){ stop(); }
+  else { reset(); start(); }
+});
+$("#resetBtn").addEventListener("click", reset);
+$("#testBtn").addEventListener("click", ()=>{ ensureAudio(); pourSound(); });
+
+document.addEventListener("visibilitychange", ()=>{
+  if(!document.hidden && state.running){ tick(); }
+});
+setInterval(()=>{ if(state.running) tick(); }, 250);
+
+renderSummary();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "neobrew",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler pages dev public --port 8790",
+    "deploy": "wrangler pages deploy public --project-name neobrew"
+  },
+  "devDependencies": {
+    "wrangler": "^3.0.0"
+  }
+}
