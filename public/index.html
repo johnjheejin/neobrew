@@ -4,6 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>THE NEO BREW · 카츠야 테츠 2026 다투(多投) 레시피</title>
+<meta name="theme-color" content="#0e0d0b" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="format-detection" content="telephone=no" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230e0d0b'/%3E%3Ctext x='50' y='72' font-size='62' text-anchor='middle' fill='%23d4a24a'%3E%E2%98%95%3C/text%3E%3C/svg%3E" />
 <style>
   :root{
     --bg:#0e0d0b;
@@ -215,6 +221,10 @@
   .sound-toggle{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
   .sound-toggle input{width:16px;height:16px;accent-color:var(--accent)}
 
+  #keepAwake{
+    position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;
+    bottom:0;right:0;z-index:-1;border:0;
+  }
   .warn{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.5}
 </style>
 </head>
@@ -327,6 +337,11 @@
   Tetsu Kasuya · THE NEO BREW (多投 · 2026) · 세계 챔피언 10주년 기념 레시피
 </footer>
 
+<!-- Keep-screen-awake fallback for iOS Safari (no Wake Lock API there) -->
+<video id="keepAwake" src="keepawake.mp4" muted loop playsinline
+       webkit-playsinline disablepictureinpicture preload="auto"
+       aria-hidden="true" tabindex="-1"></video>
+
 <!-- STICKY CONTROL BAR (always visible) -->
 <div class="control-bar">
   <div class="inner">
@@ -338,25 +353,31 @@
 
 <script>
 /* =========================================================================
-   Katsuya Tetsu — THE NEO BREW timer (Drift-free)
+   Katsuya Tetsu — THE NEO BREW timer
+   v2: single-owner loop engine + wall-clock time + pre-scheduled audio
+       + Screen Wake Lock (iOS video fallback)
    ========================================================================= */
 
-const $ = (s)=>document.querySelector(s);
+const $  = (s)=>document.querySelector(s);
 const $$ = (s)=>document.querySelectorAll(s);
 
-let state = {
+const state = {
   dose: 20,
   steps: 10,
   ratio: 15,
   firstDelay: 30,
   gap: 15,
-  running:false,
-  startAt:0,
-  rafId:null,
-  triggered:new Set(),
-  soundOn:true,
+  running: false,
+  startAt: 0,          // Date.now() at start (wall clock = source of truth)
+  schedule: [],
+  totalDuration: 0,
+  soundOn: true,
+  firedPours: new Set(),
 };
 
+/* ---------------------------------------------------------------------------
+   Schedule
+   ------------------------------------------------------------------------- */
 function buildSchedule(){
   const water = state.dose * state.ratio;
   const per = water / state.steps;
@@ -376,6 +397,19 @@ function buildSchedule(){
   return {water, per, schedule};
 }
 
+function fmt(sec){
+  sec = Math.max(0, Math.round(sec));
+  const m = String(Math.floor(sec/60)).padStart(2,"0");
+  const s = String(sec%60).padStart(2,"0");
+  return `${m}:${s}`;
+}
+function fmtMs(ms){
+  const total = Math.max(0, ms/1000);
+  const m = String(Math.floor(total/60)).padStart(2,"0");
+  const s = String(Math.floor(total%60)).padStart(2,"0");
+  return `${m}:${s}`;
+}
+
 function renderSummary(){
   const {water, per, schedule} = buildSchedule();
   const last = schedule[schedule.length-1];
@@ -390,237 +424,413 @@ function renderSummary(){
   renderPours(schedule);
 }
 
-function fmt(sec){
-  sec = Math.max(0, Math.round(sec));
-  const m = String(Math.floor(sec/60)).padStart(2,"0");
-  const s = String(sec%60).padStart(2,"0");
-  return `${m}:${s}`;
-}
-function fmt2(ms){
-  const total = Math.max(0, ms/1000);
-  const m = String(Math.floor(total/60)).padStart(2,"0");
-  const s = String(Math.floor(total%60)).padStart(2,"0");
-  return `${m}:${s}`;
-}
-
+let pourEls = [];
 function renderPours(schedule){
   const el = $("#pours");
   el.innerHTML = "";
+  const frag = document.createDocumentFragment();
   schedule.forEach(p=>{
     const div = document.createElement("div");
     div.className = "pour";
     div.id = `pour-${p.idx}`;
-    div.innerHTML = `
-      <div class="n">${p.idx} · ${fmt(p.time)}</div>
-      <div class="cum">${p.cumulative.toFixed(0)}<small>g</small></div>
-      <div class="add">+${p.amount}g</div>
-    `;
-    el.appendChild(div);
+    div.innerHTML =
+      `<div class="n">${p.idx} · ${fmt(p.time)}</div>` +
+      `<div class="cum">${p.cumulative.toFixed(0)}<small>g</small></div>` +
+      `<div class="add">+${p.amount}g</div>`;
+    frag.appendChild(div);
   });
+  el.appendChild(frag);
+  pourEls = Array.from(el.children);   // cached → no repeated querySelectorAll
 }
 
-/* ---------- Audio ---------- */
+/* ---------------------------------------------------------------------------
+   Audio — every sound is PRE-SCHEDULED on the AudioContext timeline.
+   The audio clock is independent of JS/rAF throttling, so beeps stay accurate
+   even when the browser throttles timers in the background.
+   ------------------------------------------------------------------------- */
 let audioCtx = null;
+let scheduledNodes = [];
+let resumePending = false;
+
 function ensureAudio(){
-  if(!audioCtx){
-    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
-  }
-  if(audioCtx.state === "suspended") audioCtx.resume();
+  try{
+    if(!audioCtx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return null;
+      audioCtx = new AC();
+    }
+    // Only attempt one resume() at a time. Spamming resume() on a context that
+    // the browser refuses to start floods the console and wastes cycles.
+    if(audioCtx.state === "suspended" && !resumePending){
+      resumePending = true;
+      const p = audioCtx.resume();
+      if(p && p.then) p.then(()=>{ resumePending=false; }, ()=>{ resumePending=false; });
+      else resumePending = false;
+    }
+  }catch(e){ audioCtx = null; }
+  return audioCtx;
 }
-function beep({freq=880, duration=0.18, type="sine", gain=0.25, when=0}={}){
-  if(!state.soundOn) return;
-  ensureAudio();
-  const t0 = audioCtx.currentTime + when;
-  const osc = audioCtx.createOscillator();
-  const g = audioCtx.createGain();
-  osc.type = type; osc.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0+0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0+duration);
-  osc.connect(g).connect(audioCtx.destination);
-  osc.start(t0); osc.stop(t0+duration+0.05);
-}
-function pourSound(){
-  beep({freq:700, duration:0.14, when:0.00, gain:0.28});
-  beep({freq:1050,duration:0.14, when:0.14, gain:0.28});
-  beep({freq:1500,duration:0.24, when:0.28, gain:0.30});
-}
-function countdownSound(){
-  beep({freq:520, duration:0.08, gain:0.18});
-}
-function finishSound(){
-  beep({freq:660, duration:0.15, when:0.00, gain:0.28});
-  beep({freq:880, duration:0.15, when:0.18, gain:0.28});
-  beep({freq:1320,duration:0.4,  when:0.36, gain:0.30});
+function audioReady(){
+  return !!audioCtx && audioCtx.state === "running";
 }
 
-/* ---------- Runtime ---------- */
+function scheduleBeep(atSec, {freq=880, duration=0.18, type="sine", gain=0.25}={}, ctxIn){
+  if(!state.soundOn) return;
+  const ctx = ctxIn || audioCtx;
+  if(!ctx) return;
+  const t0 = ctx.currentTime + Math.max(0, atSec);
+  try{
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+duration);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0+duration+0.05);
+    osc.onended = ()=>{ try{ osc.disconnect(); g.disconnect(); }catch(e){} };
+    scheduledNodes.push(osc);
+    // keep the bookkeeping array from growing unbounded
+    if(scheduledNodes.length > 400) scheduledNodes = scheduledNodes.slice(-200);
+  }catch(e){}
+}
+
+function clearScheduledAudio(){
+  scheduledNodes.forEach(n=>{ try{ n.stop(0); n.disconnect(); }catch(e){} });
+  scheduledNodes = [];
+}
+
+/* Schedule (or re-schedule) all remaining cues, relative to `fromSec` elapsed */
+function scheduleAllCues(fromSec){
+  clearScheduledAudio();
+  if(!state.soundOn) return;
+  const ctx = ensureAudio();
+  if(!ctx || ctx.state !== "running") return;   // nothing to schedule onto yet
+
+  state.schedule.forEach(p=>{
+    const rel = p.time - fromSec;                 // seconds from now
+    // countdown 3-2-1
+    [3,2,1].forEach(k=>{
+      const at = rel - k;
+      if(at > 0.02) scheduleBeep(at, {freq:520, duration:0.08, gain:0.18}, ctx);
+    });
+    // pour chime (rising 3-tone)
+    if(rel > 0.02 || (rel > -0.4 && fromSec === 0)){
+      const base = Math.max(0, rel);
+      scheduleBeep(base+0.00, {freq:700,  duration:0.14, gain:0.28}, ctx);
+      scheduleBeep(base+0.14, {freq:1050, duration:0.14, gain:0.28}, ctx);
+      scheduleBeep(base+0.28, {freq:1500, duration:0.24, gain:0.30}, ctx);
+    }
+  });
+
+  // finish fanfare
+  const relEnd = state.totalDuration - fromSec;
+  if(relEnd > 0.02){
+    scheduleBeep(relEnd+0.00, {freq:660,  duration:0.15, gain:0.28}, ctx);
+    scheduleBeep(relEnd+0.18, {freq:880,  duration:0.15, gain:0.28}, ctx);
+    scheduleBeep(relEnd+0.36, {freq:1320, duration:0.40, gain:0.30}, ctx);
+  }
+}
+
+/* If the context could not start at START time (autoplay policy), schedule the
+   cues as soon as it does become running — without polling forever. */
+function scheduleCuesWhenReady(){
+  const ctx = ensureAudio();
+  if(!ctx) return;
+  if(ctx.state === "running"){
+    scheduleAllCues((Date.now()-state.startAt)/1000);
+    return;
+  }
+  const p = ctx.resume ? ctx.resume() : null;
+  if(p && p.then){
+    p.then(()=>{
+      if(state.running) scheduleAllCues((Date.now()-state.startAt)/1000);
+    }, ()=>{});
+  }
+}
+
+function testSound(){
+  const ctx = ensureAudio();
+  clearScheduledAudio();
+  const fire = (c)=>{
+    scheduleBeep(0.00, {freq:700,  duration:0.14, gain:0.28}, c);
+    scheduleBeep(0.14, {freq:1050, duration:0.14, gain:0.28}, c);
+    scheduleBeep(0.28, {freq:1500, duration:0.24, gain:0.30}, c);
+  };
+  if(!ctx) return;
+  if(ctx.state === "running"){ fire(ctx); return; }
+  const p = ctx.resume ? ctx.resume() : null;
+  if(p && p.then) p.then(()=>fire(ctx), ()=>{});
+}
+
+/* ---------------------------------------------------------------------------
+   Keep the screen awake
+   ------------------------------------------------------------------------- */
+let wakeLock = null;
+
+async function acquireWakeLock(){
+  try{
+    if("wakeLock" in navigator && !wakeLock){
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", ()=>{ wakeLock = null; });
+    }
+  }catch(e){ wakeLock = null; }
+}
+function releaseWakeLock(){
+  try{ if(wakeLock){ wakeLock.release(); } }catch(e){}
+  wakeLock = null;
+}
+
+/* iOS Safari has no Wake Lock API → a muted, looping, inline video keeps the
+   display from sleeping. */
+function startKeepAwakeVideo(){
+  const v = $("#keepAwake");
+  if(!v) return;
+  v.muted = true;
+  v.loop = true;
+  const p = v.play();
+  if(p && p.catch) p.catch(()=>{});
+}
+function stopKeepAwakeVideo(){
+  const v = $("#keepAwake");
+  if(!v) return;
+  try{ v.pause(); v.currentTime = 0; }catch(e){}
+}
+
+function keepAwakeOn(){  acquireWakeLock(); startKeepAwakeVideo(); }
+function keepAwakeOff(){ releaseWakeLock(); stopKeepAwakeVideo(); }
+
+/* ---------------------------------------------------------------------------
+   Engine — exactly ONE render loop can ever be alive.
+   Every call to startEngine() invalidates all previously spawned loops via
+   a generation token, so re-entrancy (visibilitychange, watchdog, double tap)
+   can no longer stack up hundreds of rAF chains.
+   ------------------------------------------------------------------------- */
+let engineGen = 0;
+
+function startEngine(){
+  engineGen++;
+  const gen = engineGen;
+  const step = ()=>{
+    if(gen !== engineGen) return;      // a newer loop took over → this one dies
+    if(!state.running) return;
+    update();
+    if(gen !== engineGen || !state.running) return;
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function stopEngine(){
+  engineGen++;                          // orphan every running loop
+}
+
+/* ---------------------------------------------------------------------------
+   Runtime
+   ------------------------------------------------------------------------- */
 function start(){
   if(state.running) return;
-  ensureAudio();
+
+  ensureAudio();                        // must happen inside the user gesture
+
   const {schedule} = buildSchedule();
   state.schedule = schedule;
-  state.triggered = new Set();
+  state.totalDuration = schedule[schedule.length-1].time + 60;
+  state.firedPours = new Set();
   state.running = true;
-  state.startAt = performance.now();
+  state.startAt = Date.now();
+
+  scheduleCuesWhenReady();
+  keepAwakeOn();
 
   const btn = $("#startBtn");
   btn.textContent = "■ STOP";
   btn.classList.add("stop");
 
-  $("#status").textContent = "추출 중…";
-  $("#status").className = "status";
-  tick();
+  setStatus("추출 중…", false);
+  startEngine();
+  update();
 }
 
 function stop(){
-  state.running=false;
-  if(state.rafId) cancelAnimationFrame(state.rafId);
-  state.rafId=null;
+  state.running = false;
+  stopEngine();
+  clearScheduledAudio();
+  keepAwakeOff();
+
   const btn = $("#startBtn");
   btn.textContent = "▶ START";
   btn.classList.remove("stop");
-  $("#status").textContent = "일시 정지됨. START를 다시 누르면 처음부터 시작합니다.";
+  setStatus("일시 정지됨. START를 다시 누르면 처음부터 시작합니다.", false);
 }
 
 function reset(){
-  state.running=false;
-  if(state.rafId) cancelAnimationFrame(state.rafId);
-  state.rafId=null;
-  state.triggered.clear();
+  state.running = false;
+  stopEngine();
+  clearScheduledAudio();
+  keepAwakeOff();
+  state.firedPours = new Set();
 
   const btn = $("#startBtn");
   btn.textContent = "▶ START";
   btn.classList.remove("stop");
 
-  $("#clock").textContent = "00:00";
+  cache.clock = cache.scale = cache.pct = cache.stepIdx =
+    cache.stepAction = cache.stepAmt = cache.nextIn = null;
+  cache.progress = -1;
+  cache.currentIdx = -999;
+
+  setText("#clock", "00:00");
   $("#scaleVal").innerHTML = `0<span class="unit">g</span>`;
-  $("#scalePct").textContent = "0";
+  cache.scale = 0;
+  setText("#scalePct", "0");
   $("#progress").style.width = "0%";
-  $("#stepIdx").textContent = "준비 완료";
-  $("#stepAction").textContent = "아래 START 버튼을 눌러주세요";
-  $("#stepAmt").textContent = "0";
-  $("#nextIn").textContent = "-";
-  $("#status").textContent = "아직 시작 전입니다.";
-  $("#status").className = "status";
-  $$(".pour").forEach(p=>p.classList.remove("done","active"));
+  setText("#stepIdx", "준비 완료");
+  setText("#stepAction", "아래 START 버튼을 눌러주세요");
+  setText("#stepAmt", "0");
+  setText("#nextIn", "-");
+  setStatus("아직 시작 전입니다.", false);
+  pourEls.forEach(p=>p.classList.remove("done","active"));
   renderSummary();
 }
 
-let lastScaleDisplay = 0;
-function tick(){
+/* ---- cheap DOM writes: only touch the DOM when a value actually changed --- */
+const cache = { clock:null, scale:null, pct:null, stepIdx:null, stepAction:null,
+                stepAmt:null, nextIn:null, progress:-1, currentIdx:-999, status:null };
+
+function setText(sel, val){
+  const el = $(sel);
+  if(el && el.textContent !== val) el.textContent = val;
+}
+function setStatus(msg, done){
+  if(cache.status === msg) return;
+  cache.status = msg;
+  const el = $("#status");
+  el.textContent = msg;
+  el.className = done ? "status done" : "status";
+}
+
+function update(){
   if(!state.running) return;
-  const elapsedMs = performance.now() - state.startAt;
-  const elapsedSec = elapsedMs/1000;
-
-  $("#clock").textContent = fmt2(elapsedMs);
-
   const sch = state.schedule;
-  const last = sch[sch.length-1];
-  const totalDuration = last.time + 60;
+  if(!sch || !sch.length){ state.running = false; return; }
 
+  const elapsedMs  = Date.now() - state.startAt;   // wall clock: never drifts
+  const elapsedSec = elapsedMs/1000;
+  const totalDuration = state.totalDuration;
+
+  /* clock (1 write per second) */
+  const clockStr = fmtMs(elapsedMs);
+  if(cache.clock !== clockStr){ cache.clock = clockStr; $("#clock").textContent = clockStr; }
+
+  /* progress bar (write only on visible change) */
   const pct = Math.min(100, (elapsedSec/totalDuration)*100);
-  $("#progress").style.width = pct.toFixed(2)+"%";
-
-  let currentIdx = -1;
-  for(let i=0;i<sch.length;i++){
-    if(elapsedSec >= sch[i].time - 0.05){
-      currentIdx = i;
-    } else break;
+  if(Math.abs(pct - cache.progress) > 0.25){
+    cache.progress = pct;
+    $("#progress").style.width = pct.toFixed(2)+"%";
   }
 
-  sch.forEach((p)=>{
-    if(elapsedSec >= p.time && !state.triggered.has(p.idx)){
-      state.triggered.add(p.idx);
-      firePour(p);
+  /* which pour are we on */
+  let currentIdx = -1;
+  for(let i=0;i<sch.length;i++){
+    if(elapsedSec >= sch[i].time - 0.05) currentIdx = i; else break;
+  }
+
+  /* haptics for pours we just crossed (audio is already pre-scheduled) */
+  for(let i=0;i<=currentIdx;i++){
+    const p = sch[i];
+    if(state.firedPours.has(p.idx)) continue;
+    state.firedPours.add(p.idx);
+    // only buzz if the moment is fresh — prevents a burst of vibrations
+    // after the page comes back from the background
+    if(elapsedSec - p.time < 2 && typeof navigator.vibrate === "function"){
+      try{ navigator.vibrate([80,40,80,40,120]); }catch(e){}
     }
-    const dt = p.time - elapsedSec;
-    if(!state.triggered.has(p.idx)){
-      const key = `cd-${p.idx}`;
-      if(dt <= 3.0 && dt > 2.0 && !state.triggered.has(key+"3")){ state.triggered.add(key+"3"); countdownSound(); }
-      if(dt <= 2.0 && dt > 1.0 && !state.triggered.has(key+"2")){ state.triggered.add(key+"2"); countdownSound(); }
-      if(dt <= 1.0 && dt > 0.05 && !state.triggered.has(key+"1")){ state.triggered.add(key+"1"); countdownSound(); }
-    }
-  });
+  }
 
   if(currentIdx >= 0){
     const cur = sch[currentIdx];
     const target = cur.cumulative;
 
-    $("#stepIdx").textContent = `POUR ${cur.idx} / ${sch.length} · ${fmt(cur.time)}`;
-    $("#stepAction").textContent = `저울이 ${target.toFixed(0)}g 이 될 때까지 부어주세요`;
-    $("#stepAmt").textContent = `+${cur.amount}`;
-    $("#scaleVal").innerHTML = `${target.toFixed(0)}<span class="unit">g</span>`;
-    $("#scalePct").textContent = ((target/(state.dose*state.ratio))*100).toFixed(0);
+    if(cache.currentIdx !== currentIdx){
+      cache.currentIdx = currentIdx;
 
-    // Flash effect on scale value change
-    if(target !== lastScaleDisplay){
-      const el = $("#scaleVal");
-      el.classList.remove("pouring");
-      void el.offsetWidth;
-      el.classList.add("pouring");
-      lastScaleDisplay = target;
+      setText("#stepIdx", `POUR ${cur.idx} / ${sch.length} · ${fmt(cur.time)}`);
+      setText("#stepAction", `저울이 ${target.toFixed(0)}g 이 될 때까지 부어주세요`);
+      setText("#stepAmt", `+${cur.amount}`);
+      $("#scaleVal").innerHTML = `${target.toFixed(0)}<span class="unit">g</span>`;
+      setText("#scalePct", ((target/(state.dose*state.ratio))*100).toFixed(0));
+
+      const sv = $("#scaleVal");
+      sv.classList.remove("pouring");
+      void sv.offsetWidth;
+      sv.classList.add("pouring");
+
+      /* class updates only when the step changes → no per-frame layout thrash */
+      pourEls.forEach((el,i)=>{
+        el.classList.toggle("active", i === currentIdx);
+        el.classList.toggle("done",   i <  currentIdx);
+      });
     }
-
-    $$(".pour").forEach((el,i)=>{
-      el.classList.remove("active");
-      if(i < currentIdx) el.classList.add("done");
-      else el.classList.remove("done");
-    });
-    document.getElementById(`pour-${cur.idx}`)?.classList.add("active");
 
     const next = sch[currentIdx+1];
     if(next){
-      const dt = next.time - elapsedSec;
-      $("#nextIn").textContent = `${dt.toFixed(1)}s · ${next.cumulative.toFixed(0)}g`;
+      setText("#nextIn", `${Math.max(0,next.time-elapsedSec).toFixed(1)}s · ${next.cumulative.toFixed(0)}g`);
     } else {
       const remaining = totalDuration - elapsedSec;
-      if(remaining > 0){
-        $("#nextIn").textContent = `${remaining.toFixed(1)}s 후 완료`;
-      } else {
-        $("#nextIn").textContent = "완료";
-      }
+      setText("#nextIn", remaining > 0 ? `${remaining.toFixed(1)}s 후 완료` : "완료");
     }
   } else {
-    const dt = sch[0].time - elapsedSec;
-    $("#nextIn").textContent = `${dt.toFixed(1)}s · POUR 1`;
+    setText("#nextIn", `${Math.max(0,sch[0].time-elapsedSec).toFixed(1)}s · POUR 1`);
   }
 
   if(elapsedSec >= totalDuration){
-    state.running = false;
-    const btn = $("#startBtn");
-    btn.textContent = "▶ START";
-    btn.classList.remove("stop");
-    $$(".pour").forEach(el=>el.classList.remove("active"));
-    $$(".pour").forEach(el=>el.classList.add("done"));
-    $("#status").textContent = "✅ 추출 완료! 서버를 살짝 흔들어 액체를 균일하게 만들고 시음하세요.";
-    $("#status").className = "status done";
-    $("#stepIdx").textContent = "COMPLETED";
-    $("#stepAction").textContent = "잔에 옮겨서 향과 단맛을 즐겨보세요";
-    $("#nextIn").textContent = "완료";
-    finishSound();
-    return;
+    finish();
   }
-
-  state.rafId = requestAnimationFrame(tick);
 }
 
-function firePour(p){
-  document.getElementById(`pour-${p.idx}`)?.classList.add("active");
-  pourSound();
-  if(navigator.vibrate) navigator.vibrate([80,40,80,40,120]);
+function finish(){
+  state.running = false;
+  stopEngine();
+  keepAwakeOff();
+
+  const btn = $("#startBtn");
+  btn.textContent = "▶ START";
+  btn.classList.remove("stop");
+
+  pourEls.forEach(el=>{ el.classList.remove("active"); el.classList.add("done"); });
+  setStatus("✅ 추출 완료! 서버를 살짝 흔들어 액체를 균일하게 만들고 시음하세요.", true);
+  setText("#stepIdx", "COMPLETED");
+  setText("#stepAction", "잔에 옮겨서 향과 단맛을 즐겨보세요");
+  setText("#nextIn", "완료");
+  $("#progress").style.width = "100%";
 }
 
-/* ---------- Controls ---------- */
+/* ---------------------------------------------------------------------------
+   Controls
+   ------------------------------------------------------------------------- */
+function clampDose(v){
+  if(isNaN(v)) return null;
+  return Math.min(200, Math.max(1, v));
+}
+
 $("#dose").addEventListener("input", e=>{
-  const v = parseFloat(e.target.value);
-  if(!isNaN(v) && v>0){
-    state.dose = v;
-    $$("#presets .chip").forEach(c=>{
-      c.classList.toggle("active", parseFloat(c.dataset.dose)===v);
-    });
-    renderSummary();
-  }
+  const v = clampDose(parseFloat(e.target.value));
+  if(v === null) return;
+  state.dose = v;
+  $$("#presets .chip").forEach(c=>{
+    c.classList.toggle("active", parseFloat(c.dataset.dose) === v);
+  });
+  renderSummary();
+});
+$("#dose").addEventListener("change", e=>{
+  const v = clampDose(parseFloat(e.target.value));
+  if(v === null){ e.target.value = state.dose; return; }
+  if(v !== parseFloat(e.target.value)) e.target.value = v;
+  state.dose = v;
+  renderSummary();
 });
 
 $("#presets").addEventListener("click", e=>{
@@ -644,6 +854,11 @@ $("#stepsChips").addEventListener("click", e=>{
 
 $("#sound").addEventListener("change", e=>{
   state.soundOn = e.target.checked;
+  if(!state.soundOn){
+    clearScheduledAudio();
+  } else if(state.running){
+    scheduleAllCues((Date.now()-state.startAt)/1000);
+  }
 });
 
 $("#startBtn").addEventListener("click", ()=>{
@@ -651,14 +866,54 @@ $("#startBtn").addEventListener("click", ()=>{
   else { reset(); start(); }
 });
 $("#resetBtn").addEventListener("click", reset);
-$("#testBtn").addEventListener("click", ()=>{ ensureAudio(); pourSound(); });
+$("#testBtn").addEventListener("click", testSound);
+
+/* ---------------------------------------------------------------------------
+   Recovery when the tab / screen comes back
+   ------------------------------------------------------------------------- */
+let lastResyncAt = 0;
+function resync(){
+  if(!state.running) return;
+
+  const now = Date.now();
+  const heavy = (now - lastResyncAt) > 400;   // coalesce event storms
+  lastResyncAt = now;
+
+  startEngine();                        // single owner, stale loops orphaned
+  update();
+
+  if(!heavy) return;
+  ensureAudio();
+  // the audio clock stalls while the context is suspended → re-align the cues
+  if(audioReady()) scheduleAllCues((now - state.startAt)/1000);
+  keepAwakeOn();                        // wake lock is auto-released on hide
+}
 
 document.addEventListener("visibilitychange", ()=>{
-  if(!document.hidden && state.running){ tick(); }
+  if(document.hidden){
+    stopEngine();                       // don't burn CPU in the background
+  } else {
+    resync();
+  }
 });
-setInterval(()=>{ if(state.running) tick(); }, 250);
+window.addEventListener("pageshow", resync);
+window.addEventListener("focus", resync);
+
+/* watchdog: if rAF is throttled or stalled, still advance the UI ~1×/s.
+   It only calls update() — it can never spawn a render loop. */
+setInterval(()=>{
+  if(state.running && !document.hidden) update();
+}, 1000);
 
 renderSummary();
+
+/* expose for the test harness / debugging */
+window.__neobrew = {
+  state,
+  get running(){ return state.running; },
+  setElapsed(sec){ state.startAt = Date.now() - sec*1000; update(); },
+  get totalDuration(){ return state.totalDuration; },
+};
 </script>
 
 </body>
