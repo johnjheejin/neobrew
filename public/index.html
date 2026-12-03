@@ -455,6 +455,42 @@ function finishSound(){
 }
 
 /* ---------- Runtime ---------- */
+// Keep the display awake only while a brew is running. Browsers can release
+// the lock when the page is hidden, so request it again when the page returns.
+let wakeLock = null;
+let wakeLockRequestId = 0;
+let wakeLockPending = false;
+
+async function acquireWakeLock(){
+  if(!state.running || document.hidden || !navigator.wakeLock || wakeLock || wakeLockPending) return;
+  const requestId = ++wakeLockRequestId;
+  wakeLockPending = true;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if(requestId !== wakeLockRequestId || !state.running || document.hidden){
+      await lock.release();
+      return;
+    }
+    wakeLock = lock;
+    lock.addEventListener("release", ()=>{
+      if(wakeLock === lock) wakeLock = null;
+    });
+  } catch(err){
+    // The timer still works if the browser or device denies the request.
+    console.warn("화면 켜짐 유지 요청을 사용할 수 없습니다.", err);
+  } finally {
+    if(requestId === wakeLockRequestId) wakeLockPending = false;
+  }
+}
+
+function releaseWakeLock(){
+  ++wakeLockRequestId;
+  wakeLockPending = false;
+  const lock = wakeLock;
+  wakeLock = null;
+  if(lock) lock.release().catch(err=>console.warn("화면 켜짐 유지 해제 실패", err));
+}
+
 function start(){
   if(state.running) return;
   ensureAudio();
@@ -463,6 +499,7 @@ function start(){
   state.triggered = new Set();
   state.running = true;
   state.startAt = performance.now();
+  acquireWakeLock();
 
   const btn = $("#startBtn");
   btn.textContent = "■ STOP";
@@ -475,6 +512,7 @@ function start(){
 
 function stop(){
   state.running=false;
+  releaseWakeLock();
   if(state.rafId) cancelAnimationFrame(state.rafId);
   state.rafId=null;
   const btn = $("#startBtn");
@@ -485,6 +523,7 @@ function stop(){
 
 function reset(){
   state.running=false;
+  releaseWakeLock();
   if(state.rafId) cancelAnimationFrame(state.rafId);
   state.rafId=null;
   state.triggered.clear();
@@ -588,6 +627,7 @@ function tick(){
 
   if(elapsedSec >= totalDuration){
     state.running = false;
+    releaseWakeLock();
     const btn = $("#startBtn");
     btn.textContent = "▶ START";
     btn.classList.remove("stop");
@@ -654,7 +694,12 @@ $("#resetBtn").addEventListener("click", reset);
 $("#testBtn").addEventListener("click", ()=>{ ensureAudio(); pourSound(); });
 
 document.addEventListener("visibilitychange", ()=>{
-  if(!document.hidden && state.running){ tick(); }
+  if(document.hidden){
+    releaseWakeLock();
+  } else if(state.running){
+    acquireWakeLock();
+    tick();
+  }
 });
 setInterval(()=>{ if(state.running) tick(); }, 250);
 
