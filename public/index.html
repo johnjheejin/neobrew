@@ -472,7 +472,11 @@ function startWakeVideo(){
   if(!wakeVideo){
     wakeVideo = document.createElement("video");
     wakeVideo.src = WAKE_VIDEO_SRC;
-    wakeVideo.loop = true;
+    // WebKit lets the display sleep for `loop` videos and after `ended`, so
+    // rewind manually before the clip finishes instead.
+    wakeVideo.addEventListener("timeupdate", ()=>{
+      if(wakeVideo.currentTime > 0.5) wakeVideo.currentTime = 0;
+    });
     wakeVideo.playsInline = true;
     wakeVideo.setAttribute("playsinline", "");
     wakeVideo.setAttribute("aria-hidden", "true");
