@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import { matchesPage } from "./matches-page.js";
 
 const origin = process.argv[2] || "https://neobrew.tmcowork.com";
 const files = await readdir(new URL("../public/", import.meta.url));
@@ -12,11 +13,7 @@ async function check(filename) {
   if (!response.ok) return false;
   const live = Buffer.from(await response.arrayBuffer());
   const local = await readFile(new URL(`../public/${filename}`, import.meta.url));
-  // Cloudflare may inject elements just inside <body> and </body>.
-  if (!path) {
-    const [head, body] = local.toString().split(/<body[^>]*>/);
-    return live.includes(head.trim()) && live.includes(body.split("</body>")[0].trim());
-  }
+  if (!path) return matchesPage(local.toString(), live.toString());
   return live.equals(local);
 }
 

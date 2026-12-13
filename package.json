@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "wrangler pages dev public --port 8790",
-    "test": "node --test tests/recipe.test.js && playwright test",
+    "test": "node --test tests/recipe.test.js tests/deployment.test.js && playwright test",
     "predeploy": "node scripts/check-release.js && npm test",
     "deploy": "wrangler pages deploy public --project-name neobrew --branch main",
     "postdeploy": "npm run verify",
