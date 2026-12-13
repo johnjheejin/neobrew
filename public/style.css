@@ -764,6 +764,8 @@ dialog .row {
   .target,
   .target[data-width] {
     font-size: min(29vh, 14vw);
+    /* Safari's vh includes space covered by its expanded toolbars. */
+    font-size: min(29dvh, 14vw, max(42px, (100dvh - var(--top) - var(--bottom) - 170px) / 1.1));
   }
   .cue,
   #add {

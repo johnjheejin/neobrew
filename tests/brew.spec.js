@@ -153,14 +153,20 @@ test("fractional targets fit small portrait and landscape screens", async ({ pag
     [568, 320],
     [667, 375],
     [844, 390],
+    [874, 292],
+    [667, 240],
   ]) {
     await page.setViewportSize({ width, height });
+    if (height <= 292) {
+      await page.evaluate(() => document.documentElement.style.setProperty("--bottom", "21px"));
+    }
     expect(
       await page.evaluate(() => {
         const rect = (s) => document.querySelector(s).getBoundingClientRect();
         return (
           document.documentElement.scrollWidth <= innerWidth &&
           rect(".target").width <= rect(".hero").width + 1 &&
+          rect("#add").bottom <= rect("footer").top + 1 &&
           rect(".next").bottom <= rect("footer").top + 1 &&
           rect(".remaining").right <= innerWidth
         );
