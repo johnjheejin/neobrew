@@ -62,8 +62,11 @@ test("last valid settings survive reload, without a video or thumbnail", async (
   await expect(page.locator("iframe,img,video")).toHaveCount(0);
   await expect(page.getByRole("link")).toHaveAttribute("href", "https://youtu.be/k0nsShguOsU");
   const input = page.locator("#dose");
-  await input.fill("70");
+  await input.clear();
+  await input.pressSequentially("70");
   await expect(page.locator("#startBtn")).toBeDisabled();
+  await page.reload();
+  await expect(input).toHaveValue("20");
   await input.fill("22.5");
   await page.reload();
   await expect(input).toHaveValue("22.5");

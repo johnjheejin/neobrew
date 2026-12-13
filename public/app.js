@@ -27,10 +27,14 @@ function readDose() {
   return /^\d+(\.\d*)?$/.test(raw) ? Number(raw) : NaN;
 }
 function renderSetup(editing = false) {
-  const { schedule, water, per, total } = buildSchedule(state);
   const input = $("#dose");
   if (!editing) input.value = state.dose;
-  const valid = validDose(readDose());
+  const dose = readDose();
+  const valid = validDose(dose);
+  const { schedule, water, per, total } = buildSchedule({
+    dose: valid ? dose : state.dose,
+    steps: state.steps,
+  });
   input.style.setProperty(
     "--digits",
     `${Math.max(1, input.value.length + (input.value.match(/[.,]/) ? -0.36 : 0.12))}ch`,
@@ -38,9 +42,9 @@ function renderSetup(editing = false) {
   input.setAttribute("aria-invalid", !valid);
   $("#error").hidden = valid;
   $("#startBtn").disabled = !valid;
-  $("#minus").disabled = valid && state.dose === 5;
-  $("#plus").disabled = valid && state.dose === 60;
-  $$("[data-dose]").forEach((b) => b.setAttribute("aria-pressed", valid && +b.dataset.dose === state.dose));
+  $("#minus").disabled = dose === 5;
+  $("#plus").disabled = dose === 60;
+  $$("[data-dose]").forEach((b) => b.setAttribute("aria-pressed", valid && +b.dataset.dose === dose));
   $$("[data-steps]").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.steps === state.steps));
   $("#water").textContent = valid ? water : "—";
   $("#per").textContent = valid ? Math.round(per * 10) / 10 : "—";
@@ -65,16 +69,21 @@ $("#dose").addEventListener("focus", (e) => e.target.select());
 $("#dose").addEventListener("keydown", (e) => {
   if (e.key === "Enter") e.target.blur();
 });
-$("#dose").addEventListener("input", () => {
+function commitDose() {
   const dose = readDose();
-  if (validDose(dose)) {
+  if (validDose(dose) && dose !== state.dose) {
     state.dose = dose;
     save();
   }
-  renderSetup(true);
-});
+}
+$("#dose").addEventListener("input", () => renderSetup(true));
 $("#dose").addEventListener("change", () => {
+  commitDose();
   if ($("#error").hidden) renderSetup();
+});
+window.addEventListener("pagehide", commitDose);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) commitDose();
 });
 $("#minus").onclick = () => setDose(Math.max(5, state.dose - 0.5));
 $("#plus").onclick = () => setDose(Math.min(60, state.dose + 0.5));
@@ -107,6 +116,7 @@ function setMode(mode) {
 }
 function start() {
   if (state.running || !$("#error").hidden) return;
+  commitDose();
   if (state.soundOn) ensureAudio();
   save();
   state.plan = buildSchedule(state);
