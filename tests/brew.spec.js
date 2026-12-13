@@ -65,6 +65,8 @@ test("last valid settings survive reload, without a video or thumbnail", async (
   await input.fill("70");
   await expect(page.locator("#startBtn")).toBeDisabled();
   await input.fill("22.5");
+  await page.reload();
+  await expect(input).toHaveValue("22.5");
   await page.locator("[data-steps='8']").tap();
   await page.locator("#sound").tap();
   await page.reload();

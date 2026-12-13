@@ -65,13 +65,16 @@ $("#dose").addEventListener("focus", (e) => e.target.select());
 $("#dose").addEventListener("keydown", (e) => {
   if (e.key === "Enter") e.target.blur();
 });
-$("#dose").addEventListener("input", (e) => {
+$("#dose").addEventListener("input", () => {
   const dose = readDose();
-  if (validDose(dose)) state.dose = dose;
+  if (validDose(dose)) {
+    state.dose = dose;
+    save();
+  }
   renderSetup(true);
 });
 $("#dose").addEventListener("change", () => {
-  if ($("#error").hidden) setDose(state.dose);
+  if ($("#error").hidden) renderSetup();
 });
 $("#minus").onclick = () => setDose(Math.max(5, state.dose - 0.5));
 $("#plus").onclick = () => setDose(Math.min(60, state.dose + 0.5));
