@@ -2,11 +2,18 @@
   "name": "neobrew",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
     "dev": "wrangler pages dev public --port 8790",
-    "deploy": "wrangler pages deploy public --project-name neobrew"
+    "test": "node --test tests/recipe.test.js && playwright test",
+    "predeploy": "node scripts/check-release.js && npm test",
+    "deploy": "wrangler pages deploy public --project-name neobrew --branch main",
+    "postdeploy": "npm run verify",
+    "verify": "node scripts/check-live.js"
   },
   "devDependencies": {
-    "wrangler": "^3.0.0"
+    "@playwright/test": "1.58.2",
+    "wrangler": "4.100.0"
   }
 }
