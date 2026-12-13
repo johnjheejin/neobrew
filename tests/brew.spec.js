@@ -1,5 +1,21 @@
 import { test, expect } from "@playwright/test";
 
+test("fallback media decodes, rewinds and stops without a wake API", async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "wakeLock", { value: undefined });
+    window.rewinds = 0;
+    document.addEventListener("seeked", () => window.rewinds++, true);
+  });
+  await page.locator("#startBtn").tap();
+  const video = page.locator("video");
+  await expect.poll(() => page.evaluate(() => window.rewinds), { timeout: 10000 }).toBeGreaterThan(1);
+  await expect(video).toHaveJSProperty("error", null);
+  await expect(video).toHaveJSProperty("paused", false);
+  await page.locator("#startBtn").tap();
+  await page.locator("#end").tap();
+  await expect(video).toHaveJSProperty("paused", true);
+});
+
 test("missing wake API: play fallback on start and pause it on completion", async ({ page }) => {
   await page.evaluate(() => {
     Object.defineProperty(navigator, "wakeLock", { value: undefined });
