@@ -2,3 +2,7 @@ node_modules/
 .wrangler/
 *.log
 .DS_Store
+test-results/
+playwright-report/
+.dev.vars*
+.env*
